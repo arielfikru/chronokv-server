@@ -98,7 +98,7 @@ def test_t1_ckv_roundtrip_bit_exact_zero_copy_and_compact(tmp_path: Path) -> Non
     store.upsert_document("sop", "doc-1", "Travel Policy")
 
     raw_ids = encode_text("Travel reimbursement cap is 2500 USD per quarter for senior staff.", tok)
-    rec = sys_ckv.encode_page_record(page_id=0, raw_token_ids=raw_ids, stage_on_cpu=True)
+    rec, _ = sys_ckv.encode_page_record(raw_ids, page_id=0, stage_on_cpu=True)
     assert rec.packed_kv.layer_blobs is not None, "Expected 4K2V layer_blobs from ChronoKVSystem"
 
     meta = PageMeta(
