@@ -1,0 +1,27 @@
+# BuildKit reads this file for `-f chronokv-server/Dockerfile.cuda` with the parent directory as context.
+# Allowlist: everything is excluded, then the two repos are re-included.
+*
+!chronokv-research
+!chronokv-server
+
+**/.git
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/.claude
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.DS_Store
+**/*.ckv
+**/*.sqlite3
+**/data
+
+chronokv-research/paper
+chronokv-research/evals
+chronokv-research/tests
+chronokv-research/scripts
+chronokv-server/design
+chronokv-server/docs
+chronokv-server/tests
+chronokv-server/scripts

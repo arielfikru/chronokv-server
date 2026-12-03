@@ -1,0 +1,15 @@
+# Used only when this repo is the build context. Dockerfile.cuda needs the parent directory and reads Dockerfile.cuda.dockerignore instead.
+.git
+.venv
+.pytest_cache
+.ruff_cache
+.claude
+design
+docs
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.DS_Store
+data
+*.ckv
+*.sqlite3

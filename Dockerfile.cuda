@@ -1,0 +1,43 @@
+# Build from the PARENT of this repo, because ../chronokv-research is part of the image:
+#   docker build -f chronokv-server/Dockerfile.cuda -t chronokv-server <parent>
+# The context-level exclusions live in chronokv-server/Dockerfile.cuda.dockerignore.
+
+FROM nvidia/cuda:12.6.3-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH=/opt/venv/bin:$PATH \
+    CHRONOKV_WEB_DIR=/app/web \
+    HF_HOME=/cache/huggingface
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Ubuntu 22.04 ships Python 3.10; uv fetches the 3.12 interpreter.
+COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv
+RUN uv venv --python 3.12 /opt/venv
+
+# Torch comes from the CUDA 12.6 wheel index so it is not a CPU build. It is installed
+# before the packages so the second install sees torch already satisfied and keeps it.
+RUN uv pip install --python /opt/venv/bin/python \
+        --index-url https://download.pytorch.org/whl/cu126 "torch>=2.5.0"
+
+COPY chronokv-research/pyproject.toml chronokv-research/README.md /app/chronokv-research/
+COPY chronokv-research/src /app/chronokv-research/src
+COPY chronokv-server/pyproject.toml chronokv-server/README.md /app/chronokv-server/
+COPY chronokv-server/src /app/chronokv-server/src
+COPY chronokv-server/web /app/web
+
+RUN uv pip install --python /opt/venv/bin/python \
+        --extra-index-url https://download.pytorch.org/whl/cu126 \
+        /app/chronokv-research "/app/chronokv-server[gpu]" \
+    && mkdir -p /data /cache/huggingface
+
+WORKDIR /app
+EXPOSE 8000
+
+ENTRYPOINT ["chronokv-server", "serve", "--host", "0.0.0.0", "--port", "8000", "--data-dir", "/data"]
+CMD ["--model", "qwen3_8b"]
