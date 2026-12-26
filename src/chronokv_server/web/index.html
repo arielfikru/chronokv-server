@@ -1,0 +1,1154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>chronokv-server playground</title>
+<style>
+:root {
+  --bg: #121417;
+  --surface: #1a1d21;
+  --raised: #252a30;
+  --line: #333a42;
+  --line-strong: #78818c;
+  --text: #e8eaed;
+  --muted: #a3abb5;
+  --accent: #e8a93c;
+  --on-accent: #17130a;
+  --danger: #ff9f97;
+  --danger-bg: #2a1918;
+  --sans: system-ui, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --control-h: 40px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: dark; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+button, select, summary, label[for], input[type="radio"], input[type="checkbox"], input[type="file"] { cursor: pointer; }
+button:disabled, select:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; font-weight: 600; }
+h1 { font: 600 17px/1.2 var(--mono); letter-spacing: 0; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; color: var(--muted); }
+p { margin: 0; }
+.mono { font-family: var(--mono); font-size: 13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  min-height: var(--control-h);
+  padding: 0 14px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  transition: background-color 120ms;
+}
+button:hover:not(:disabled) { background: #323943; }
+button:active:not(:disabled) { background: #1d2126; }
+button:disabled { color: var(--muted); border-color: var(--line); background: transparent; border-style: dashed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #f2ba5a; }
+button.primary:active:not(:disabled) { background: #c98f26; }
+button.primary:disabled { background: transparent; color: var(--muted); border: 1px dashed var(--line-strong); }
+button.danger { color: var(--danger); border-color: var(--danger); }
+button.danger:hover:not(:disabled) { background: var(--danger-bg); }
+button.small { min-height: 32px; padding: 0 10px; font-size: 13px; }
+
+input[type="text"], input[type="number"], select, textarea {
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+input[type="file"] { width: 100%; padding: 6px; border: 1px dashed var(--line-strong); border-radius: 4px; background: var(--bg); }
+input::file-selector-button { font: inherit; margin-right: 10px; padding: 4px 10px; color: var(--text); background: var(--raised); border: 1px solid var(--line-strong); border-radius: 4px; cursor: pointer; }
+textarea { resize: vertical; line-height: 1.5; }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--text); }
+::placeholder { color: var(--muted); opacity: 1; }
+label, legend { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; padding: 0; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.field { display: block; min-width: 0; }
+
+header.top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px;
+  padding: 14px 24px; border-bottom: 1px solid var(--line);
+}
+.health { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-left: auto; }
+.health dl { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.health dl div { display: flex; gap: 6px; }
+.health dt { color: var(--muted); }
+.health dd { margin: 0; font-family: var(--mono); font-size: 13px; }
+.health .mock { border: 1px solid var(--accent); color: var(--accent); border-radius: 3px; padding: 0 6px; }
+
+main {
+  display: grid;
+  gap: 28px 36px;
+  padding: 24px;
+  grid-template-columns: 296px minmax(0, 1fr) 392px;
+  grid-template-areas: "cols query edit" "docs query edit";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+}
+#collections-panel { grid-area: cols; }
+#docs-panel { grid-area: docs; }
+#query-panel { grid-area: query; }
+#edit-panel { grid-area: edit; }
+.panel { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+#query-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 22px 24px 26px; gap: 18px; }
+#edit-panel { border-left: 1px solid var(--line); padding-left: 28px; }
+
+.msg { padding: 8px 10px; border-radius: 4px; border: 1px solid var(--line-strong); overflow-wrap: anywhere; }
+.msg.error { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.msg strong { font-weight: 600; }
+.msg .hint { display: block; margin-top: 2px; color: var(--text); }
+.empty { padding: 10px 0; color: var(--text); }
+.note { color: var(--muted); font-size: 13px; }
+
+.col-list, .doc-list, .cite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.col-btn { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 10px; background: transparent; border-color: var(--line); }
+.col-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--raised); font-weight: 600; }
+.col-btn .counts { color: var(--muted); font: 12px var(--mono); white-space: nowrap; align-self: center; font-weight: 400; }
+.col-name { overflow-wrap: anywhere; }
+details.create { border-top: 1px solid var(--line); padding-top: 10px; }
+details summary { display: list-item; min-height: 32px; padding: 4px 0; }
+details > form, details > .add-body { margin-top: 8px; }
+form.stack { display: flex; flex-direction: column; gap: 10px; }
+
+.doc { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.doc.editing { border-color: var(--line-strong); }
+.doc-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.doc-title { font-weight: 600; overflow-wrap: anywhere; }
+.doc-actions { display: flex; gap: 6px; flex: none; }
+.doc-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--muted); font: 12px var(--mono); overflow-wrap: anywhere; }
+.strip { display: flex; flex-wrap: wrap; gap: 3px; }
+.cell { width: 8px; height: 16px; border: 1px solid var(--muted); border-radius: 1px; }
+.cell.hit { background: var(--accent); border-color: var(--accent); }
+.cell.focus { outline: 2px solid var(--text); outline-offset: 1px; }
+
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 4px; overflow: hidden; }
+.seg label { position: relative; margin: 0; color: var(--text); }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; }
+.seg span { display: flex; align-items: center; min-height: var(--control-h); padding: 0 16px; border-right: 1px solid var(--line-strong); }
+.seg label:last-child span { border-right: 0; }
+.seg input:checked + span { background: var(--text); color: var(--bg); font-weight: 600; }
+.seg input:focus-visible + span { outline: 2px solid var(--text); outline-offset: -4px; }
+.seg label:hover input:not(:checked) + span { background: var(--raised); }
+.params { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.opts label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); min-height: 32px; }
+.opts input { width: 16px; height: 16px; accent-color: var(--accent); }
+.run-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+.run-row .why { color: var(--muted); font-size: 13px; flex: 1 1 180px; overflow-wrap: anywhere; }
+
+.answer-box { border-top: 1px solid var(--line); padding-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+.answer {
+  min-height: 140px; max-height: 360px; overflow: auto;
+  padding: 14px 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+  font-size: 17px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.answer.placeholder { color: var(--muted); }
+.status { font-size: 13px; }
+.status b { font-weight: 600; }
+.status.error { color: var(--danger); }
+
+.tele { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 18px; margin: 0; }
+.tele div { min-width: 0; }
+.tele dt { font: 12px var(--mono); color: var(--muted); }
+.tele dd { margin: 0; font: 600 15px var(--mono); overflow-wrap: anywhere; }
+.tele .path { grid-column: 1 / -1; }
+.tele .path dd { font-size: 20px; color: var(--accent); overflow-wrap: anywhere; }
+.tele .path .meaning { margin-left: 12px; font: 400 14px var(--sans); color: var(--text); }
+
+.cite { border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.cite > button { width: 100%; border: 0; border-radius: 4px; text-align: left; background: transparent; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 8px 10px; min-height: 40px; }
+.cite > button:hover { background: var(--raised); }
+.cite > button[aria-expanded="true"] { background: var(--raised); }
+.cite .where { font-weight: 600; overflow-wrap: anywhere; }
+.cite .score { font: 12px var(--mono); color: var(--muted); }
+.cite .preview { margin: 0; padding: 8px 10px 10px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
+.cite .preview.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.readout { border: 1px solid var(--line-strong); border-radius: 4px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.readout p.line { font-weight: 600; }
+.bar { display: flex; height: 14px; border: 1px solid var(--muted); border-radius: 2px; overflow: hidden; }
+.bar .reused { background: transparent; }
+.bar .encoded { background: var(--accent); }
+.bar-key { display: flex; gap: 16px; font-size: 12px; color: var(--muted); }
+.bar-key i { display: inline-block; width: 10px; height: 10px; border: 1px solid var(--muted); margin-right: 5px; vertical-align: -1px; }
+.bar-key i.e { background: var(--accent); border-color: var(--accent); }
+.readout dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+.readout dl .wide { grid-column: 1 / -1; }
+.readout dt { font: 12px var(--mono); color: var(--muted); }
+.readout dd { margin: 0; font: 600 14px var(--mono); }
+#editor-text { min-height: 280px; font: 13px/1.55 var(--mono); }
+
+dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 6px; padding: 20px; max-width: min(440px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+dialog p { overflow-wrap: anywhere; }
+
+@media (max-width: 1099px) {
+  main { grid-template-columns: minmax(0, 720px); justify-content: center; grid-template-rows: none; grid-template-areas: "cols" "docs" "query" "edit"; }
+  #edit-panel { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 24px; }
+}
+@media (max-width: 640px) {
+  :root { --control-h: 44px; }
+  header.top { padding: 12px 16px; }
+  main { padding: 16px; gap: 24px; }
+  #query-panel { padding: 16px; }
+  .params { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seg { display: flex; width: 100%; }
+  .seg label { flex: 1; }
+  .seg span { justify-content: center; padding: 0 8px; }
+  button.small { min-height: 44px; }
+  .opts label { min-height: 44px; }
+  .opts input { width: 22px; height: 22px; }
+  details summary { min-height: 44px; }
+  .cite > button { min-height: 44px; }
+  .readout dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .answer { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>chronokv-server</h1>
+  <div class="health" id="health" aria-live="polite"></div>
+</header>
+
+<main>
+  <section class="panel" id="collections-panel" aria-labelledby="collections-h">
+    <h2 id="collections-h">Collections</h2>
+    <div id="collections-body"></div>
+    <details class="create" id="create-details">
+      <summary>Create collection</summary>
+      <form class="stack" id="create-form" novalidate>
+        <div class="field">
+          <label for="new-col-id">collection_id</label>
+          <input type="text" id="new-col-id" autocomplete="off" required placeholder="e.g. handbook">
+        </div>
+        <div class="field">
+          <label for="new-col-name">name (optional)</label>
+          <input type="text" id="new-col-name" autocomplete="off">
+        </div>
+        <button type="submit">Create collection</button>
+        <div id="create-msg"></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="panel" id="docs-panel" aria-labelledby="docs-h">
+    <h2 id="docs-h">Documents</h2>
+    <div id="docs-body"></div>
+    <div id="docs-msg"></div>
+    <details class="create" id="add-doc">
+      <summary>Add a document</summary>
+      <div class="panel add-body">
+      <div class="seg" role="radiogroup" aria-label="Add a document by">
+        <label><input type="radio" name="add-kind" value="file" checked><span>Upload file</span></label>
+        <label><input type="radio" name="add-kind" value="paste"><span>Paste text</span></label>
+      </div>
+      <form class="stack" id="upload-form" novalidate>
+        <div class="field">
+          <label for="up-file">.txt, .md or .pdf</label>
+          <input type="file" id="up-file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf">
+        </div>
+        <div class="field">
+          <label for="up-docid">doc_id (optional)</label>
+          <input type="text" id="up-docid" autocomplete="off" placeholder="defaults to the file name">
+        </div>
+        <div class="field">
+          <label for="up-title">title (optional)</label>
+          <input type="text" id="up-title" autocomplete="off">
+        </div>
+        <button type="submit" id="up-submit">Upload to collection</button>
+        <p class="note">doc_id must be unique across all collections, not only within this one.</p>
+      </form>
+      <form class="stack" id="paste-form" novalidate hidden>
+        <div class="field">
+          <label for="paste-title">title</label>
+          <input type="text" id="paste-title" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="paste-docid">doc_id (optional)</label>
+          <input type="text" id="paste-docid" autocomplete="off" placeholder="generated by the server if empty">
+        </div>
+        <div class="field">
+          <label for="paste-content">content</label>
+          <textarea id="paste-content" rows="6"></textarea>
+        </div>
+        <button type="submit" id="paste-submit">Ingest text</button>
+      </form>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" id="query-panel" aria-labelledby="query-h">
+    <h2 id="query-h">Query</h2>
+    <form class="stack" id="query-form" novalidate>
+      <div class="field">
+        <label for="q-text">Question</label>
+        <textarea id="q-text" rows="3" placeholder="Ask something the selected collection can answer"></textarea>
+      </div>
+      <fieldset>
+        <legend>mode</legend>
+        <div class="seg" role="radiogroup" aria-label="mode">
+          <label><input type="radio" name="mode" value="fast"><span>fast</span></label>
+          <label><input type="radio" name="mode" value="balanced" checked><span>balanced</span></label>
+          <label><input type="radio" name="mode" value="exact"><span>exact</span></label>
+        </div>
+      </fieldset>
+      <div class="params">
+        <div class="field"><label for="q-temp">temperature</label><input type="number" id="q-temp" value="0" min="0" step="0.1"></div>
+        <div class="field"><label for="q-topp">top_p</label><input type="number" id="q-topp" value="1" min="0.01" max="1" step="0.01"></div>
+        <div class="field"><label for="q-max">max_tokens</label><input type="number" id="q-max" value="128" min="1" step="1"></div>
+        <div class="field"><label for="q-topk">top_k</label><input type="number" id="q-topk" value="8" min="1" step="1"></div>
+      </div>
+      <details>
+        <summary>System instruction</summary>
+        <div class="field"><label for="q-system" class="sr-only">System instruction</label><textarea id="q-system" rows="2"></textarea></div>
+      </details>
+      <div class="opts">
+        <label><input type="checkbox" id="q-stream" checked>stream</label>
+        <label><input type="checkbox" id="q-cites" checked>include_citations</label>
+      </div>
+      <div class="run-row">
+        <button type="submit" class="primary" id="q-run">Run query</button>
+        <button type="button" id="q-stop" disabled>Stop</button>
+        <span class="why" id="q-why"></span>
+      </div>
+      <div id="q-msg"></div>
+    </form>
+
+    <div id="mock-note"></div>
+
+    <div class="answer-box">
+      <h3 id="answer-h">Answer</h3>
+      <div class="answer placeholder" id="answer" tabindex="0" role="region" aria-labelledby="answer-h">The answer appears here as tokens arrive.</div>
+      <p class="status" id="status" role="status"></p>
+    </div>
+
+    <div class="answer-box">
+      <h3>Telemetry</h3>
+      <div id="telemetry"><p class="empty">Telemetry arrives with the final chunk, or with the full response when stream is off.</p></div>
+    </div>
+
+    <div class="answer-box">
+      <h3 id="cite-h">Citations</h3>
+      <div id="citations"><p class="empty">No citations yet.</p></div>
+    </div>
+  </section>
+
+  <section class="panel" id="edit-panel" aria-labelledby="edit-h">
+    <h2 id="edit-h">Live patch</h2>
+    <form class="stack" id="edit-form" novalidate>
+      <div class="field">
+        <label for="edit-doc">Document</label>
+        <select id="edit-doc"></select>
+      </div>
+      <div class="field">
+        <label for="edit-title">title (optional)</label>
+        <input type="text" id="edit-title" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="editor-text">content</label>
+        <textarea id="editor-text" rows="14" spellcheck="false"></textarea>
+      </div>
+      <p class="note" id="edit-note"></p>
+      <div class="run-row">
+        <button type="submit" id="edit-submit">Live Patch</button>
+        <span class="why" id="edit-why"></span>
+      </div>
+    </form>
+    <div id="edit-result"></div>
+  </section>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirm-h">
+  <form method="dialog">
+    <h2 id="confirm-h">Delete document</h2>
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button value="cancel" id="confirm-cancel">Cancel</button>
+      <button value="delete" class="danger" id="confirm-ok">Delete document</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+
+const state = {
+  health: null,
+  collections: [],
+  collectionsStatus: "loading",
+  collectionsError: "",
+  selected: null,
+  docs: [],
+  docsStatus: "idle",
+  docsError: "",
+  editDocId: null,
+  // The API never returns document text, so edits start from text this page has seen.
+  localText: new Map(),
+  cited: new Set(),
+  focusCell: null,
+  openCite: null,
+  running: false,
+  abort: null,
+  lastRun: null,
+};
+
+const $ = (id) => document.getElementById(id);
+const enc = encodeURIComponent;
+
+function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value == null || value === false && !["disabled", "hidden"].includes(key)) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (typeof value === "boolean") node.toggleAttribute(key, value);
+    else node.setAttribute(key, value);
+  }
+  node.append(...kids.flat().filter((k) => k != null && k !== false));
+  return node;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const fmtTime = (sec) => new Date(sec * 1000).toLocaleString();
+
+class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function detailText(detail) {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => `${(d.loc || []).filter((p) => p !== "body").join(".")}: ${d.msg}`)
+      .join("; ");
+  }
+  return JSON.stringify(detail);
+}
+
+async function readError(res) {
+  const text = await res.text();
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+    return text.slice(0, 200) || res.statusText;
+  }
+  return body && "detail" in body ? detailText(body.detail) : text.slice(0, 200);
+}
+
+async function api(path, { method = "GET", json, form, signal } = {}) {
+  const init = { method, signal, headers: {} };
+  if (json !== undefined) {
+    init.headers["content-type"] = "application/json";
+    init.body = JSON.stringify(json);
+  }
+  if (form) init.body = form;
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    throw new ApiError(0, `Could not reach the server: ${err.message}`);
+  }
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}: ${await readError(res)}`);
+  return res;
+}
+
+const getJson = async (path, opts) => (await api(path, opts)).json();
+
+const HINTS = {
+  0: "Check that the server is still running, then retry.",
+  404: "The collection or document no longer exists. Reload the lists.",
+  409: "Delete the existing document first, or enter a different doc_id.",
+  415: "Use a .txt, .md or .pdf file.",
+  422: "Fix the field named above and submit again.",
+  500: "The server failed on this request. Its log has the traceback.",
+};
+
+function errorBox(err, hints = HINTS) {
+  const hint = err instanceof ApiError ? hints[err.status] : null;
+  return el("div", { class: "msg error", role: "alert" }, el("strong", { text: err.message }), hint && el("span", { class: "hint", text: hint }));
+}
+
+function showMsg(container, kind, text) {
+  container.replaceChildren(el("div", { class: `msg ${kind === "error" ? "error" : ""}`, role: kind === "error" ? "alert" : "status", text }));
+}
+
+function showError(container, err, hints) {
+  container.replaceChildren(errorBox(err, hints));
+}
+
+async function loadHealth() {
+  const box = $("health");
+  if (!state.health) box.replaceChildren(el("span", { text: "Checking /v1/health" }));
+  try {
+    state.health = await getJson("/v1/health");
+  } catch (err) {
+    state.health = null;
+    box.replaceChildren(
+      el("span", { class: "msg error", role: "alert", text: err.message }),
+      el("button", { class: "small", type: "button", text: "Retry", onclick: loadAll }),
+    );
+    renderQueryGate();
+    return;
+  }
+  renderHealth();
+  renderQueryGate();
+}
+
+function renderHealth() {
+  const h = state.health;
+  const items = [
+    ["status", h.status],
+    ["model_id", h.model_id],
+    ["device", h.device],
+    ["collections_count", h.collections_count],
+    ["pages_count", h.pages_count],
+    ["ram_cache_bytes", h.ram_cache_bytes],
+  ];
+  const dl = el("dl", {}, items.map(([k, v]) => el("div", {}, el("dt", { text: k }), el("dd", { text: String(v) }))));
+  dl.append(el("div", {}, el("dt", { text: "mock_mode" }), el("dd", { class: h.mock_mode ? "mock" : "", text: String(h.mock_mode) })));
+  $("health").replaceChildren(dl, el("button", { class: "small", type: "button", text: "Refresh", onclick: loadAll }));
+  $("mock-note").replaceChildren(
+    h.mock_mode
+      ? el("p", { class: "msg", text: "mock_mode is true: tokens come from TinyMockCausalLM, so the answer text is not language. Telemetry and citations still come from the real ChronoKV path." })
+      : "",
+  );
+}
+
+async function loadCollections() {
+  state.collectionsStatus = "loading";
+  renderCollections();
+  try {
+    state.collections = await getJson("/v1/collections");
+    state.collectionsStatus = "ok";
+  } catch (err) {
+    state.collectionsStatus = "error";
+    state.collectionsError = err;
+    renderCollections();
+    return;
+  }
+  if (!state.collections.some((c) => c.collection_id === state.selected)) {
+    state.selected = state.collections.length ? state.collections[0].collection_id : null;
+  }
+  renderCollections();
+  await loadDocs();
+}
+
+function renderCollections() {
+  paintCollections();
+  renderQueryGate();
+}
+
+function paintCollections() {
+  const body = $("collections-body");
+  $("collections-h").textContent = state.collectionsStatus === "ok" ? `Collections (${state.collections.length})` : "Collections";
+  if (state.collectionsStatus === "loading") {
+    body.replaceChildren(el("p", { class: "empty", text: "Loading collections from /v1/collections" }));
+    return;
+  }
+  if (state.collectionsStatus === "error") {
+    body.replaceChildren(errorBox(state.collectionsError), el("button", { type: "button", text: "Retry", onclick: loadCollections }));
+    return;
+  }
+  if (!state.collections.length) {
+    body.replaceChildren(el("p", { class: "empty", text: "No collections yet. Create one below, then add a document to it." }));
+    $("create-details").open = true;
+    return;
+  }
+  const list = el("ul", { class: "col-list" });
+  for (const c of state.collections) {
+    const selected = c.collection_id === state.selected;
+    list.append(
+      el("li", {},
+        el("button", {
+          type: "button",
+          class: "col-btn",
+          "aria-pressed": String(selected),
+          onclick: () => selectCollection(c.collection_id),
+        },
+        el("span", { class: "col-name", text: c.name ? `${c.name}` : c.collection_id }),
+        el("span", { class: "counts", text: `${plural(c.doc_count, "doc")}, ${plural(c.page_count, "page")}` }),
+        )),
+    );
+    if (c.name && c.name !== c.collection_id) list.lastChild.firstChild.title = `collection_id: ${c.collection_id}`;
+  }
+  body.replaceChildren(list);
+}
+
+async function selectCollection(id) {
+  state.selected = id;
+  state.editDocId = null;
+  $("docs-msg").replaceChildren();
+  $("create-msg").replaceChildren();
+  renderCollections();
+  await loadDocs();
+}
+
+$("create-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const id = $("new-col-id").value.trim();
+  const out = $("create-msg");
+  if (!id || id.includes("/")) {
+    showMsg(out, "error", "collection_id must be non-empty and must not contain '/'.");
+    return;
+  }
+  try {
+    const made = await getJson("/v1/collections", { method: "POST", json: { collection_id: id, name: $("new-col-name").value.trim() } });
+    showMsg(out, "ok", `Created ${made.collection_id}.`);
+    $("new-col-id").value = "";
+    $("new-col-name").value = "";
+    state.selected = made.collection_id;
+    await Promise.all([loadCollections(), loadHealth()]);
+  } catch (err) {
+    showError(out, err, { ...HINTS, 409: "Choose a different collection_id, or select the existing collection in the list." });
+  }
+});
+
+async function loadDocs() {
+  const col = state.selected;
+  if (!col) {
+    state.docs = [];
+    state.docsStatus = "idle";
+    renderDocs();
+    syncEditor();
+    return;
+  }
+  state.docsStatus = "loading";
+  renderDocs();
+  try {
+    const docs = await getJson(`/v1/collections/${enc(col)}/documents`);
+    if (col !== state.selected) return;
+    state.docs = docs;
+    state.docsStatus = "ok";
+  } catch (err) {
+    if (col !== state.selected) return;
+    state.docsStatus = "error";
+    state.docsError = err;
+  }
+  renderDocs();
+  syncEditor();
+}
+
+function strip(doc) {
+  const cap = 512;
+  const cells = [];
+  const hits = [];
+  for (let i = 0; i < Math.min(doc.page_count, cap); i++) {
+    const key = `${doc.doc_id}#${i}`;
+    const hit = state.cited.has(key);
+    if (hit) hits.push(i);
+    cells.push(el("span", { class: `cell${hit ? " hit" : ""}${state.focusCell === key ? " focus" : ""}`, "data-key": key }));
+  }
+  const label = `${doc.page_count} pages` + (hits.length ? `; cited pages ${hits.join(", ")}` : "");
+  return el("div", { class: "strip", role: "img", "aria-label": label }, cells, doc.page_count > cap ? el("span", { class: "note", text: `+${doc.page_count - cap} more` }) : "");
+}
+
+function renderDocs() {
+  const body = $("docs-body");
+  const h = $("docs-h");
+  h.textContent = state.selected ? `Documents in ${state.selected}${state.docsStatus === "ok" ? ` (${state.docs.length})` : ""}` : "Documents";
+  $("add-doc").hidden = !state.selected;
+  if (!state.selected) {
+    body.replaceChildren(el("p", { class: "empty", text: "Select or create a collection to see its documents." }));
+    return;
+  }
+  if (state.docsStatus === "loading") {
+    body.replaceChildren(el("p", { class: "empty", text: `Loading documents from ${state.selected}` }));
+    return;
+  }
+  if (state.docsStatus === "error") {
+    body.replaceChildren(errorBox(state.docsError), el("button", { type: "button", text: "Retry", onclick: loadDocs }));
+    return;
+  }
+  if (!state.docs.length) {
+    $("add-doc").open = true;
+    body.replaceChildren(el("p", { class: "empty", text: "No documents here yet. Upload a file or paste text below. A query against an empty collection still runs and reports pages_available 0." }));
+    return;
+  }
+  const list = el("ul", { class: "doc-list" });
+  for (const d of state.docs) {
+    const meta = [
+      el("span", { text: plural(d.page_count, "page") }),
+      el("span", { title: `${(d.kv_bytes / 1048576).toFixed(3)} MiB`, text: `kv_bytes ${d.kv_bytes}` }),
+      el("span", { title: `updated_at ${d.updated_at}`, text: fmtTime(d.updated_at) }),
+    ];
+    if (d.doc_id !== d.title) meta.unshift(el("span", { text: `doc_id ${d.doc_id}` }));
+    list.append(
+      el("li", { class: `doc${state.editDocId === d.doc_id ? " editing" : ""}`, "data-doc": d.doc_id },
+        el("div", { class: "doc-head" },
+          el("span", { class: "doc-title", text: d.title }),
+          el("div", { class: "doc-actions" },
+            el("button", { class: "small", type: "button", text: "Edit", "aria-label": `Edit ${d.title}`, onclick: () => editDoc(d.doc_id) }),
+            el("button", { class: "small danger", type: "button", text: "Delete", "aria-label": `Delete ${d.title}`, onclick: () => confirmDelete(d) }),
+          )),
+        el("div", { class: "doc-meta" }, meta),
+        strip(d),
+      ),
+    );
+  }
+  body.replaceChildren(list);
+}
+
+function rememberText(docId, title, content) {
+  state.localText.set(docId, { title, content });
+}
+
+function ingestLine(r) {
+  return `${r.doc_id}: pages_total ${r.pages_total}, pages_encoded ${r.pages_encoded}, elapsed_ms ${r.elapsed_ms.toFixed(2)}.`;
+}
+
+async function afterIngest(result, title, content) {
+  if (content != null) rememberText(result.doc_id, title, content);
+  showMsg($("docs-msg"), "ok", `Ingested ${ingestLine(result)}`);
+  await Promise.all([loadCollections(), loadHealth()]);
+}
+
+function setBusy(button, busy, idleText, busyText) {
+  button.disabled = busy;
+  button.textContent = busy ? busyText : idleText;
+  button.setAttribute("aria-busy", String(busy));
+}
+
+$("upload-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = $("docs-msg");
+  const file = $("up-file").files[0];
+  if (!file) {
+    showMsg(out, "error", "Choose a .txt, .md or .pdf file first.");
+    return;
+  }
+  const docId = $("up-docid").value.trim();
+  const title = $("up-title").value.trim();
+  const form = new FormData();
+  form.append("file", file);
+  if (docId) form.append("doc_id", docId);
+  if (title) form.append("title", title);
+  const btn = $("up-submit");
+  setBusy(btn, true, "Upload to collection", "Uploading");
+  try {
+    const result = await getJson(`/v1/collections/${enc(state.selected)}/documents`, { method: "POST", form });
+    const isText = /\.(txt|md)$/i.test(file.name);
+    await afterIngest(result, title || file.name, isText ? await file.text() : null);
+    $("upload-form").reset();
+  } catch (err) {
+    showError(out, err);
+  } finally {
+    setBusy(btn, false, "Upload to collection", "Uploading");
+  }
+});
+
+$("paste-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = $("docs-msg");
+  const title = $("paste-title").value.trim();
+  const content = $("paste-content").value;
+  if (!title || !content.trim()) {
+    showMsg(out, "error", "Both title and content are required.");
+    return;
+  }
+  const json = { title, content };
+  const docId = $("paste-docid").value.trim();
+  if (docId) json.doc_id = docId;
+  const btn = $("paste-submit");
+  setBusy(btn, true, "Ingest text", "Ingesting");
+  try {
+    const result = await getJson(`/v1/collections/${enc(state.selected)}/documents`, { method: "POST", json });
+    await afterIngest(result, title, content);
+    $("paste-form").reset();
+  } catch (err) {
+    showError(out, err);
+  } finally {
+    setBusy(btn, false, "Ingest text", "Ingesting");
+  }
+});
+
+for (const radio of document.querySelectorAll('input[name="add-kind"]')) {
+  radio.addEventListener("change", () => {
+    const kind = document.querySelector('input[name="add-kind"]:checked').value;
+    $("upload-form").hidden = kind !== "file";
+    $("paste-form").hidden = kind !== "paste";
+  });
+}
+
+let pendingDelete = null;
+
+function confirmDelete(doc) {
+  pendingDelete = doc;
+  $("confirm-text").textContent = `${doc.title} (doc_id ${doc.doc_id}, ${plural(doc.page_count, "page")}) will be removed from RAM, SQLite and the .ckv files on disk.`;
+  $("confirm").returnValue = "";
+  $("confirm").showModal();
+}
+
+$("confirm").addEventListener("close", async () => {
+  const doc = pendingDelete;
+  pendingDelete = null;
+  if (!doc || $("confirm").returnValue !== "delete") return;
+  try {
+    const r = await getJson(`/v1/collections/${enc(state.selected)}/documents/${enc(doc.doc_id)}`, { method: "DELETE" });
+    state.localText.delete(doc.doc_id);
+    if (state.editDocId === doc.doc_id) state.editDocId = null;
+    showMsg($("docs-msg"), "ok", `Deleted ${r.doc_id}: pages_deleted ${r.pages_deleted}.`);
+    await Promise.all([loadCollections(), loadHealth()]);
+  } catch (err) {
+    showError($("docs-msg"), err);
+  }
+});
+
+let loadedFor;
+
+function syncEditor() {
+  const select = $("edit-doc");
+  if (!state.docs.some((d) => d.doc_id === state.editDocId)) state.editDocId = null;
+  select.replaceChildren(
+    el("option", { value: "", text: state.docs.length ? "Choose a document" : "No documents in this collection" }),
+    ...state.docs.map((d) => el("option", { value: d.doc_id, text: d.title === d.doc_id ? d.doc_id : `${d.title} (${d.doc_id})` })),
+  );
+  select.disabled = !state.docs.length;
+  select.value = state.editDocId || "";
+  // Reloading fields on every list refresh would discard unsaved edits.
+  if (loadedFor !== state.editDocId) loadEditorFields();
+  else renderDocs();
+}
+
+function loadEditorFields() {
+  const id = state.editDocId;
+  loadedFor = id;
+  const local = id ? state.localText.get(id) : null;
+  $("edit-title").value = local ? local.title : "";
+  $("editor-text").value = local ? local.content : "";
+  $("editor-text").disabled = !id;
+  $("edit-title").disabled = !id;
+  $("edit-submit").disabled = !id;
+  $("edit-why").textContent = id ? "" : "Choose a document to enable patching.";
+  $("edit-note").textContent = !id
+    ? ""
+    : local
+      ? "Text loaded from what this page ingested or patched. Edit any paragraph, then patch."
+      : "The API does not return document text, and this page has not seen this one. Paste the full new content to patch it.";
+  $("edit-result").replaceChildren();
+  renderDocs();
+}
+
+function editDoc(docId) {
+  state.editDocId = docId;
+  $("edit-doc").value = docId;
+  loadEditorFields();
+  $("editor-text").focus();
+}
+
+$("edit-doc").addEventListener("change", (ev) => {
+  state.editDocId = ev.target.value || null;
+  loadEditorFields();
+});
+
+function readoutNode(r) {
+  const nodes = [el("p", { class: "line", text: `Updated ${r.pages_encoded} / ${r.pages_total} pages in ${r.elapsed_ms.toFixed(2)} ms (Reused ${r.pages_reused} pages).` })];
+  if (r.pages_total > 0 && r.pages_reused + r.pages_encoded === r.pages_total) {
+    nodes.push(
+      el("div", { class: "bar", role: "img", "aria-label": `${r.pages_reused} reused, ${r.pages_encoded} encoded` },
+        el("span", { class: "reused", style: `flex: ${r.pages_reused} 0 0` }),
+        el("span", { class: "encoded", style: `flex: ${r.pages_encoded} 0 0` })),
+      el("div", { class: "bar-key" }, el("span", {}, el("i"), "pages_reused"), el("span", {}, el("i", { class: "e" }), "pages_encoded")),
+    );
+  }
+  const fields = ["pages_total", "pages_encoded", "pages_updated", "pages_reused", "pages_deleted", "elapsed_ms"];
+  nodes.push(el("dl", {}, fields.map((f) => el("div", { class: f === "elapsed_ms" ? "wide" : "" }, el("dt", { text: f }), el("dd", { text: String(r[f]) })))));
+  nodes.push(el("button", { type: "button", text: "Run the query again", onclick: () => {
+    $("query-form").requestSubmit();
+    $("answer").scrollIntoView({ block: "nearest" });
+  } }));
+  return el("div", { class: "readout", role: "status" }, nodes);
+}
+
+$("edit-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const out = $("edit-result");
+  const id = state.editDocId;
+  const content = $("editor-text").value;
+  if (!id) return;
+  if (!content.trim()) {
+    showMsg(out, "error", "content is empty. Paste the full new text of the document.");
+    return;
+  }
+  const json = { content };
+  const title = $("edit-title").value.trim();
+  if (title) json.title = title;
+  const btn = $("edit-submit");
+  setBusy(btn, true, "Live Patch", "Patching");
+  try {
+    const result = await getJson(`/v1/collections/${enc(state.selected)}/documents/${enc(id)}`, { method: "PUT", json });
+    const known = state.docs.find((d) => d.doc_id === id);
+    rememberText(id, title || (known ? known.title : id), content);
+    out.replaceChildren(readoutNode(result));
+    $("edit-note").textContent = "Patched. Later edits start from this text.";
+    await Promise.all([loadCollections(), loadHealth()]);
+  } catch (err) {
+    showError(out, err);
+  } finally {
+    setBusy(btn, false, "Live Patch", "Patching");
+    btn.disabled = !state.editDocId;
+  }
+});
+
+const PATH_MEANING = {
+  chronokv_bridge: "Pre-RoPE 4K2V pages plus Bridge-KV, single pass.",
+  raw_short_bypass: "Raw-text prefill: pages_selected is within the short-context threshold.",
+  raw_exact_mode: "Raw-text prefill: mode exact was requested.",
+};
+
+function renderQueryGate() {
+  const reason = !state.health
+    ? "Server unreachable, so there is no model_id to send."
+    : !state.selected
+      ? "Select a collection first."
+      : "";
+  $("q-run").disabled = state.running || Boolean(reason);
+  $("q-stop").disabled = !state.running;
+  $("q-why").textContent = state.running ? "" : reason || `Queries ${state.selected}, model ${state.health.model_id}.`;
+}
+
+function readQuery() {
+  const num = (id) => Number($(id).value);
+  const question = $("q-text").value.trim();
+  const problems = [];
+  if (!question) problems.push("Write a question.");
+  if (!(num("q-temp") >= 0)) problems.push("temperature must be 0 or more.");
+  if (!(num("q-topp") > 0 && num("q-topp") <= 1)) problems.push("top_p must be above 0 and at most 1.");
+  if (!(Number.isInteger(num("q-max")) && num("q-max") >= 1)) problems.push("max_tokens must be a whole number, 1 or more.");
+  if (!(Number.isInteger(num("q-topk")) && num("q-topk") >= 1)) problems.push("top_k must be a whole number, 1 or more.");
+  if (problems.length) {
+    $("q-msg").replaceChildren(el("div", { class: "msg error", role: "alert" }, problems.map((p) => el("div", { text: p }))));
+    return null;
+  }
+  $("q-msg").replaceChildren();
+  const messages = [];
+  const system = $("q-system").value.trim();
+  if (system) messages.push({ role: "system", content: system });
+  messages.push({ role: "user", content: question });
+  return {
+    model: state.health.model_id,
+    messages,
+    collection_id: state.selected,
+    mode: document.querySelector('input[name="mode"]:checked').value,
+    temperature: num("q-temp"),
+    top_p: num("q-topp"),
+    max_tokens: num("q-max"),
+    top_k: num("q-topk"),
+    stream: $("q-stream").checked,
+    include_citations: $("q-cites").checked,
+  };
+}
+
+function setStatus(text, isError = false) {
+  const s = $("status");
+  s.className = `status${isError ? " error" : ""}`;
+  s.replaceChildren(el("b", { text }));
+}
+
+function setAnswer(text) {
+  const a = $("answer");
+  a.classList.remove("placeholder");
+  a.textContent = text;
+}
+
+function resetResult() {
+  $("answer").classList.add("placeholder");
+  $("answer").textContent = "";
+  $("telemetry").replaceChildren(el("p", { class: "empty", text: "Waiting for telemetry." }));
+  $("citations").replaceChildren(el("p", { class: "empty", text: "Waiting for citations." }));
+  $("cite-h").textContent = "Citations";
+  state.cited = new Set();
+  state.focusCell = null;
+  state.openCite = null;
+  renderDocs();
+}
+
+function renderTelemetry(t, finishReason) {
+  const rows = [
+    ["mode", t.mode],
+    ["bridge_ratio", t.bridge_ratio],
+    ["pages_selected", `${t.pages_selected} of ${t.pages_available} available`],
+    ["ttft_ms", `${t.ttft_ms} ms`],
+    ["decode_ms", `${t.decode_ms} ms`],
+    ["total_ms", `${t.total_ms} ms`],
+    ["tokens_generated", t.tokens_generated],
+    ["kv_bytes_loaded", `${t.kv_bytes_loaded} B`, `${(t.kv_bytes_loaded / 1048576).toFixed(3)} MiB`],
+    ["finish_reason", finishReason],
+  ];
+  const dl = el("dl", { class: "tele" },
+    el("div", { class: "path" }, el("dt", { text: "execution_path" }), el("dd", {}, t.execution_path, el("span", { class: "meaning", text: PATH_MEANING[t.execution_path] || "" }))),
+    rows.map(([k, v, title]) => el("div", {}, el("dt", { text: k }), el("dd", { text: String(v), title }))),
+  );
+  $("telemetry").replaceChildren(dl);
+  if (t.pages_available === 0) {
+    $("telemetry").append(el("p", { class: "msg", text: "pages_available is 0: this collection has no pages, so the model ran with no retrieved context." }));
+  }
+}
+
+function renderCitations(cites, requested) {
+  const box = $("citations");
+  $("cite-h").textContent = requested ? `Citations (${cites.length})` : "Citations";
+  if (!requested) {
+    box.replaceChildren(el("p", { class: "empty", text: "include_citations was off for this request." }));
+    return;
+  }
+  if (!cites.length) {
+    box.replaceChildren(el("p", { class: "empty", text: "The response carried no citations: no pages were selected." }));
+    return;
+  }
+  const list = el("ul", { class: "cite-list" });
+  cites.forEach((c, i) => {
+    const key = `${c.doc_id}#${c.page_idx}`;
+    const open = state.openCite === i;
+    list.append(
+      el("li", { class: "cite" },
+        el("button", {
+          type: "button",
+          "aria-expanded": String(open),
+          onclick: () => {
+            state.openCite = open ? null : i;
+            state.focusCell = open ? null : key;
+            renderCitations(cites, requested);
+            renderDocs();
+            const row = document.querySelector(`.doc[data-doc="${CSS.escape(c.doc_id)}"]`);
+            if (row && !open) row.scrollIntoView({ block: "nearest" });
+          },
+        },
+        el("span", { class: "where", text: `${c.title}, page_idx ${c.page_idx}` }),
+        el("span", { class: "score", title: String(c.score), text: `score ${c.score.toFixed(4)}` })),
+        el("p", { class: `preview${open ? "" : " clamp"}`, text: c.text_preview })),
+    );
+  });
+  box.replaceChildren(list);
+  state.cited = new Set(cites.map((c) => `${c.doc_id}#${c.page_idx}`));
+}
+
+function finishResult(telemetry, cites, finishReason, requested) {
+  renderTelemetry(telemetry, finishReason);
+  renderCitations(cites, requested);
+  renderDocs();
+}
+
+async function consumeStream(res, body) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let text = "";
+  let telemetry = null;
+  let cites = [];
+  let finish = null;
+  setStatus("Waiting for the first token");
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let end;
+    while ((end = buf.indexOf("\n\n")) !== -1) {
+      const event = buf.slice(0, end);
+      buf = buf.slice(end + 2);
+      for (const line of event.split("\n")) {
+        if (!line.startsWith("data: ")) continue;
+        const data = line.slice(6);
+        if (data === "[DONE]") continue;
+        const chunk = JSON.parse(data);
+        const choice = chunk.choices[0];
+        if (choice.delta && choice.delta.content) {
+          text += choice.delta.content;
+          setAnswer(text);
+          setStatus("Streaming");
+        }
+        if (choice.finish_reason) finish = choice.finish_reason;
+        if (chunk.chronokv_telemetry) telemetry = chunk.chronokv_telemetry;
+        if (chunk.chronokv_citations) cites = chunk.chronokv_citations;
+      }
+    }
+  }
+  if (!telemetry) throw new Error("The stream ended before the final telemetry chunk arrived. The partial answer is kept above.");
+  finishResult(telemetry, cites, finish, body.include_citations);
+}
+
+async function runQuery() {
+  if (state.running) return;
+  const body = readQuery();
+  if (!body) return;
+  state.abort = new AbortController();
+  state.running = true;
+  state.lastRun = body;
+  renderQueryGate();
+  resetResult();
+  setStatus(body.stream ? "Waiting for the first token" : "Waiting for the full response");
+  $("answer").setAttribute("aria-busy", "true");
+  try {
+    const res = await api("/v1/chat/completions", { method: "POST", json: body, signal: state.abort.signal });
+    if (body.stream) {
+      await consumeStream(res, body);
+    } else {
+      const data = await res.json();
+      setAnswer(data.choices[0].message.content);
+      finishResult(data.chronokv_telemetry, data.chronokv_citations || [], data.choices[0].finish_reason, body.include_citations);
+    }
+    setStatus("Done");
+  } catch (err) {
+    if (err.name === "AbortError") {
+      setStatus("Stopped. Telemetry is sent only with the final chunk, so none is shown for this run.");
+      $("telemetry").replaceChildren(el("p", { class: "empty", text: "No telemetry: the run was stopped before the final chunk." }));
+      $("citations").replaceChildren(el("p", { class: "empty", text: "No citations: the run was stopped before the final chunk." }));
+    } else {
+      setStatus("Failed", true);
+      $("q-msg").replaceChildren(errorBox(err));
+      $("telemetry").replaceChildren(el("p", { class: "empty", text: "No telemetry for a failed run." }));
+      $("citations").replaceChildren(el("p", { class: "empty", text: "No citations for a failed run." }));
+    }
+  } finally {
+    state.running = false;
+    $("answer").removeAttribute("aria-busy");
+    renderQueryGate();
+    loadHealth();
+  }
+}
+
+$("query-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  runQuery();
+});
+$("q-stop").addEventListener("click", () => state.abort && state.abort.abort());
+$("q-text").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+    ev.preventDefault();
+    $("query-form").requestSubmit();
+  }
+});
+
+async function loadAll() {
+  await Promise.all([loadHealth(), loadCollections()]);
+}
+
+renderQueryGate();
+loadAll();
+</script>
+</body>
+</html>

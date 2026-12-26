@@ -15,8 +15,16 @@ jobs:
         python-version: ["3.11", "3.12"]
 
     steps:
-      - name: Check out repository
+      - name: Check out chronokv-server
         uses: actions/checkout@v4
+        with:
+          path: chronokv-server
+
+      - name: Check out sibling chronokv-research
+        uses: actions/checkout@v4
+        with:
+          repository: arielfikru/chronokv-research
+          path: chronokv-research
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -30,11 +38,17 @@ jobs:
 
       - name: Install chronokv core and server
         run: |
-          pip install "chronokv @ git+https://github.com/arielfikru/chronokv-research.git"
-          pip install -e ".[dev,pdf]"
+          pip install -e ./chronokv-research
+          pip install -e "./chronokv-server[dev,pdf]"
+
+      - name: Verify ML core lock and invariants
+        working-directory: chronokv-server
+        run: python scripts/verify_invariants.py --stage all
 
       - name: Lint with ruff
+        working-directory: chronokv-server
         run: ruff check src tests
 
       - name: Run unit and invariant tests (CPU)
+        working-directory: chronokv-server
         run: pytest -q -m "not gpu" tests/

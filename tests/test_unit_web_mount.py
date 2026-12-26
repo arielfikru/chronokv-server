@@ -55,4 +55,9 @@ def test_default_web_dir_prefers_env_override(monkeypatch: pytest.MonkeyPatch, t
 
 
 def test_repo_playground_is_present() -> None:
-    assert (Path(__file__).resolve().parents[1] / "web" / "index.html").is_file()
+    repo_root = Path(__file__).resolve().parents[1]
+    repo_index = repo_root / "web" / "index.html"
+    bundled_index = repo_root / "src" / "chronokv_server" / "web" / "index.html"
+    assert repo_index.is_file()
+    assert bundled_index.is_file()
+    assert bundled_index.read_bytes() == repo_index.read_bytes()

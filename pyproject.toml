@@ -32,6 +32,9 @@ chronokv-server = "chronokv_server.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+chronokv_server = ["web/*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src", "../chronokv-research/src"]
 testpaths = ["tests"]

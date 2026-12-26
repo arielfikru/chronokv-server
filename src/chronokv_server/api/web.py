@@ -13,7 +13,10 @@ def default_web_dir() -> Path:
     override = os.environ.get(WEB_DIR_ENV)
     if override:
         return Path(override)
-    return Path(__file__).resolve().parents[3] / "web"
+    repo_web = Path(__file__).resolve().parents[3] / "web"
+    if (repo_web / "index.html").is_file():
+        return repo_web
+    return Path(__file__).resolve().parents[1] / "web"
 
 
 def mount_web(app: FastAPI, web_dir: Path) -> None:
