@@ -26,6 +26,30 @@ from chronokv_server.store.metadata_db import CollectionRow, DocumentRow, Metada
 SCHEMA_VERSION = "1"
 _LOCK_KEYS = ("model_id", "config_hash", "schema_version", "prompt_family")
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9._-]")
+_BGE_DTYPES: dict[str, torch.dtype] = {
+    "bfloat16": torch.bfloat16,
+    "float16": torch.float16,
+    "float32": torch.float32,
+}
+_BGE_DTYPE_NAMES: dict[torch.dtype, str] = {v: k for k, v in _BGE_DTYPES.items()}
+
+
+def _serialize_bge_keys(tensor: torch.Tensor) -> tuple[torch.Tensor, str, str, bytes]:
+    cpu = tensor.detach().cpu().contiguous()
+    dtype_name = _BGE_DTYPE_NAMES.get(cpu.dtype)
+    if dtype_name is None:
+        raise ValueError(f"unsupported bge_keys dtype {cpu.dtype}")
+    shape_json = json.dumps(list(cpu.shape), separators=(",", ":"))
+    data = cpu.view(torch.uint8).reshape(-1).numpy().tobytes()
+    return cpu, dtype_name, shape_json, data
+
+
+def _deserialize_bge_keys(dtype_name: str, shape_json: str, blob: bytes) -> torch.Tensor:
+    dtype = _BGE_DTYPES.get(dtype_name)
+    if dtype is None:
+        raise ValueError(f"unsupported bge_keys dtype {dtype_name!r}")
+    shape = tuple(int(x) for x in json.loads(shape_json))
+    return torch.frombuffer(bytearray(blob), dtype=dtype).view(shape)
 
 
 def _safe_component(value: str) -> str:
@@ -94,6 +118,7 @@ class PersistentPageStore:
         self._lock = threading.RLock()
         self._pin = pin_host_memory
         self._ram: LRUByteCache[PageRecord] = LRUByteCache(max_ram_bytes)
+        self._bge_cache: dict[str, torch.Tensor] = {}
         try:
             self._enforce_model_lock(model_id, cfg)
         except BaseException:
@@ -123,6 +148,7 @@ class PersistentPageStore:
     def close(self) -> None:
         with self._lock:
             self._ram.clear()
+            self._bge_cache.clear()
             self._db.close()
 
     def ensure_collection(self, collection_id: str, name: str = "") -> None:
@@ -175,14 +201,25 @@ class PersistentPageStore:
     def save_page(self, meta: PageMeta, record: PageRecord) -> None:
         if meta.version_id != record.version_id:
             raise ValueError(f"meta.version_id {meta.version_id} != record.version_id {record.version_id}")
+        bge_cpu, bge_dtype, bge_shape_json, bge_blob = _serialize_bge_keys(record.bge_keys)
         path = self._resolve_ckv(meta.ckv_relpath)
         with self._lock:
             previous = self._db.get_page(meta.page_key)
             write_ckv(path, record)
-            self._db.upsert_page(PageRow(**asdict(meta)))
+            with self._db.transaction():
+                self._db.upsert_page(PageRow(**asdict(meta)))
+                self._db.upsert_page_bge_keys(
+                    meta.page_key,
+                    meta.collection_id,
+                    meta.doc_id,
+                    bge_dtype,
+                    bge_shape_json,
+                    bge_blob,
+                )
             if previous is not None and previous.ckv_relpath != meta.ckv_relpath:
                 self._unlink_ckv(previous.ckv_relpath)
             self._ram.put(meta.page_key, record, _record_nbytes(record))
+            self._bge_cache[meta.page_key] = bge_cpu
 
     def load_page_record(self, page_key: str) -> PageRecord:
         with self._lock:
@@ -214,13 +251,57 @@ class PersistentPageStore:
         with self._lock:
             return [_page_meta(r) for r in self._db.list_pages_by_collection(collection_id)]
 
+    def load_collection_bge_keys(self, collection_id: str) -> tuple[list[PageMeta], list[torch.Tensor]]:
+        """Load page metadata and lightweight bge_keys without reading .ckv blobs.
+
+        Legacy pages missing from page_bge_keys fall back to read_ckv once and are backfilled.
+        """
+        with self._lock:
+            metas = [_page_meta(r) for r in self._db.list_pages_by_collection(collection_id)]
+            if not metas:
+                return [], []
+            db_rows: dict[str, tuple[str, str, bytes]] = {}
+            if any(m.page_key not in self._bge_cache for m in metas):
+                db_rows = self._db.list_bge_keys_by_collection(collection_id)
+            out: list[torch.Tensor] = []
+            for meta in metas:
+                tensor = self._bge_cache.get(meta.page_key)
+                if tensor is not None:
+                    out.append(tensor)
+                    continue
+                entry = db_rows.get(meta.page_key)
+                if entry is not None:
+                    dtype_name, shape_json, blob = entry
+                    tensor = _deserialize_bge_keys(dtype_name, shape_json, blob)
+                else:
+                    record = read_ckv(self._resolve_ckv(meta.ckv_relpath))
+                    if record.version_id != meta.version_id:
+                        raise ValueError(
+                            f"{meta.page_key}: .ckv version_id {record.version_id} != metadata version_id {meta.version_id}"
+                        )
+                    tensor, dtype_name, shape_json, blob = _serialize_bge_keys(record.bge_keys)
+                    self._db.upsert_page_bge_keys(
+                        meta.page_key,
+                        meta.collection_id,
+                        meta.doc_id,
+                        dtype_name,
+                        shape_json,
+                        blob,
+                    )
+                self._bge_cache[meta.page_key] = tensor
+                out.append(tensor)
+            return metas, out
+
     def delete_page(self, page_key: str) -> None:
         with self._lock:
             self._ram.pop(page_key)
+            self._bge_cache.pop(page_key, None)
             row = self._db.get_page(page_key)
             if row is None:
                 return
-            self._db.delete_page(page_key)
+            with self._db.transaction():
+                self._db.delete_page(page_key)
+                self._db.delete_page_bge_keys(page_key)
             self._unlink_ckv(row.ckv_relpath)
 
     def delete_document(self, collection_id: str, doc_id: str) -> int:
@@ -231,9 +312,11 @@ class PersistentPageStore:
             with self._db.transaction():
                 pages = self._db.list_pages_by_doc(doc_id)
                 self._db.delete_doc_pages(doc_id)
+                self._db.delete_doc_bge_keys(doc_id)
                 self._db.delete_document_row(doc_id)
             for page in pages:
                 self._ram.pop(page.page_key)
+                self._bge_cache.pop(page.page_key, None)
                 self._unlink_ckv(page.ckv_relpath)
             return len(pages)
 

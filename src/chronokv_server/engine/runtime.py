@@ -156,16 +156,25 @@ class LiveRAGEngine:
         if not any(c["collection_id"] == collection_id for c in self._store.list_collections()):
             raise CollectionNotFoundError(f"collection {collection_id!r} does not exist")
 
-        metas = self._store.list_collection_pages(collection_id)
-        records = [self._store.load_page_record(m.page_key) for m in metas]
         q_vec = self._system.router.encode_texts([user_query], is_query=True)
         scores: list[float] = []
-        if records:
-            page_vecs = torch.cat([r.bge_keys for r in records], dim=1)  # [1, P, 4, D]
-            scores = self._system.router.score_book(q_vec, page_vecs)[0].tolist()
-        chosen = guardrail.top_k_pages(scores, top_k)
-        sel_metas = [metas[i] for i in chosen]
-        sel_records = [records[i] for i in chosen]
+        if hasattr(self._store, "load_collection_bge_keys"):
+            metas, bge_tensors = self._store.load_collection_bge_keys(collection_id)
+            if bge_tensors:
+                page_vecs = torch.cat(bge_tensors, dim=1)  # [1, P, 4, D]
+                scores = self._system.router.score_book(q_vec, page_vecs)[0].tolist()
+            chosen = guardrail.top_k_pages(scores, top_k)
+            sel_metas = [metas[i] for i in chosen]
+            sel_records = [self._store.load_page_record(m.page_key) for m in sel_metas]
+        else:
+            metas = self._store.list_collection_pages(collection_id)
+            records = [self._store.load_page_record(m.page_key) for m in metas]
+            if records:
+                page_vecs = torch.cat([r.bge_keys for r in records], dim=1)  # [1, P, 4, D]
+                scores = self._system.router.score_book(q_vec, page_vecs)[0].tolist()
+            chosen = guardrail.top_k_pages(scores, top_k)
+            sel_metas = [metas[i] for i in chosen]
+            sel_records = [records[i] for i in chosen]
         sel_scores = [scores[i] for i in chosen]
 
         threshold = self._engine_cfg.short_context_threshold

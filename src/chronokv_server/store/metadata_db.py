@@ -76,6 +76,16 @@ CREATE TABLE IF NOT EXISTS pages (
 );
 CREATE INDEX IF NOT EXISTS pages_doc_page_idx ON pages (doc_id, page_idx);
 CREATE INDEX IF NOT EXISTS pages_collection_idx ON pages (collection_id);
+CREATE TABLE IF NOT EXISTS page_bge_keys (
+    page_key TEXT PRIMARY KEY,
+    collection_id TEXT NOT NULL,
+    doc_id TEXT NOT NULL,
+    dtype TEXT NOT NULL,
+    shape_json TEXT NOT NULL,
+    data BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS page_bge_keys_collection_idx ON page_bge_keys (collection_id);
+CREATE INDEX IF NOT EXISTS page_bge_keys_doc_idx ON page_bge_keys (doc_id);
 """
 
 
@@ -198,3 +208,43 @@ class MetadataDB:
     def delete_doc_pages(self, doc_id: str) -> int:
         with self.transaction() as conn:
             return conn.execute("DELETE FROM pages WHERE doc_id = ?", (doc_id,)).rowcount
+
+    def upsert_page_bge_keys(
+        self,
+        page_key: str,
+        collection_id: str,
+        doc_id: str,
+        dtype: str,
+        shape_json: str,
+        data: bytes,
+    ) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                "INSERT INTO page_bge_keys (page_key, collection_id, doc_id, dtype, shape_json, data) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(page_key) DO UPDATE SET "
+                "collection_id = excluded.collection_id, "
+                "doc_id = excluded.doc_id, "
+                "dtype = excluded.dtype, "
+                "shape_json = excluded.shape_json, "
+                "data = excluded.data",
+                (page_key, collection_id, doc_id, dtype, shape_json, data),
+            )
+
+    def list_bge_keys_by_collection(self, collection_id: str) -> dict[str, tuple[str, str, bytes]]:
+        rows = self._query(
+            "SELECT page_key, dtype, shape_json, data FROM page_bge_keys WHERE collection_id = ?",
+            (collection_id,),
+        )
+        return {
+            str(r["page_key"]): (str(r["dtype"]), str(r["shape_json"]), bytes(r["data"]))
+            for r in rows
+        }
+
+    def delete_page_bge_keys(self, page_key: str) -> int:
+        with self.transaction() as conn:
+            return conn.execute("DELETE FROM page_bge_keys WHERE page_key = ?", (page_key,)).rowcount
+
+    def delete_doc_bge_keys(self, doc_id: str) -> int:
+        with self.transaction() as conn:
+            return conn.execute("DELETE FROM page_bge_keys WHERE doc_id = ?", (doc_id,)).rowcount

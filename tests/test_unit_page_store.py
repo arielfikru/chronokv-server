@@ -285,3 +285,128 @@ def test_list_pages_ordered_by_page_idx(store: PersistentPageStore, record: Page
         store.save_page(_meta(record, page_idx=idx), record)
     assert [p.page_idx for p in store.list_document_pages("sop", "doc-1")] == [0, 1, 2]
     assert len(store.list_collection_pages("sop")) == 3
+
+
+def test_load_collection_bge_keys_matches_exact_after_evict_and_reopen(
+    tmp_path: Path,
+    mock: MockSystem,
+    record: PageRecord,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _sys, cfg, _tok = mock
+    s1 = _open(tmp_path, cfg)
+    s1.ensure_collection("sop")
+    s1.upsert_document("sop", "doc-1", "Travel Policy")
+    for idx in range(3):
+        bge = torch.randn_like(record.bge_keys) if record.bge_keys.is_floating_point() else record.bge_keys.clone()
+        rec = PageRecord(
+            page_id=idx,
+            packed_kv=record.packed_kv,
+            bge_keys=bge,
+            version_id=record.version_id,
+            arrival_ts=record.arrival_ts,
+            mutated_span_ranges=list(record.mutated_span_ranges),
+        )
+        s1.save_page(_meta(rec, page_idx=idx), rec)
+        if idx == 0:
+            expected_0 = bge.clone()
+        elif idx == 1:
+            expected_1 = bge.clone()
+        else:
+            expected_2 = bge.clone()
+
+    def _forbid_read_ckv(path: Path) -> PageRecord:
+        raise AssertionError(f"unexpected read_ckv call for {path}")
+
+    monkeypatch.setattr(page_store_module, "read_ckv", _forbid_read_ckv)
+    s1.evict_ram_cache()
+    assert s1.ram_cache_bytes() == 0
+    metas, bge_list = s1.load_collection_bge_keys("sop")
+    assert [m.page_idx for m in metas] == [0, 1, 2]
+    for got, exp in zip(bge_list, (expected_0, expected_1, expected_2), strict=True):
+        assert torch.equal(got, exp)
+    assert s1.ram_cache_bytes() == 0
+    s1.close()
+
+    # Reopening from disk starts with an empty _bge_cache and must still read from SQLite, not .ckv.
+    s2 = _open(tmp_path, cfg)
+    try:
+        metas2, bge_list2 = s2.load_collection_bge_keys("sop")
+        assert [m.page_idx for m in metas2] == [0, 1, 2]
+        for got, exp in zip(bge_list2, (expected_0, expected_1, expected_2), strict=True):
+            assert torch.equal(got, exp)
+        assert s2.ram_cache_bytes() == 0
+    finally:
+        s2.close()
+
+
+def test_load_collection_bge_keys_backfills_legacy_rows(
+    tmp_path: Path,
+    mock: MockSystem,
+    record: PageRecord,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _sys, cfg, _tok = mock
+    s1 = _open(tmp_path, cfg)
+    s1.ensure_collection("sop")
+    s1.upsert_document("sop", "doc-1", "Travel Policy")
+    meta = _meta(record, page_idx=0)
+    s1.save_page(meta, record)
+    s1.close()
+
+    # Simulate a legacy database created before page_bge_keys existed.
+    with sqlite3.connect(tmp_path / "metadata.sqlite3") as conn:
+        conn.execute("DELETE FROM page_bge_keys")
+        conn.commit()
+
+    calls = {"read_ckv": 0}
+    orig_read = page_store_module.read_ckv
+
+    def _counting_read(path: Path) -> PageRecord:
+        calls["read_ckv"] += 1
+        return orig_read(path)
+
+    monkeypatch.setattr(page_store_module, "read_ckv", _counting_read)
+    s2 = _open(tmp_path, cfg)
+    try:
+        metas, bge_list = s2.load_collection_bge_keys("sop")
+        assert len(metas) == 1
+        assert torch.equal(bge_list[0], record.bge_keys)
+        assert calls["read_ckv"] == 1
+        assert s2.ram_cache_bytes() == 0
+    finally:
+        s2.close()
+
+    # Subsequent reopen should hit the backfilled SQLite row without touching .ckv.
+    s3 = _open(tmp_path, cfg)
+    try:
+        metas3, bge_list3 = s3.load_collection_bge_keys("sop")
+        assert len(metas3) == 1
+        assert torch.equal(bge_list3[0], record.bge_keys)
+        assert calls["read_ckv"] == 1
+    finally:
+        s3.close()
+
+
+def test_delete_clears_page_bge_keys_rows(
+    tmp_path: Path, mock: MockSystem, record: PageRecord
+) -> None:
+    _sys, cfg, _tok = mock
+    s = _open(tmp_path, cfg)
+    try:
+        s.ensure_collection("sop")
+        s.upsert_document("sop", "doc-1", "Travel Policy")
+        for idx in range(2):
+            s.save_page(_meta(record, page_idx=idx), record)
+        s.delete_page("sop:doc-1:0")
+        with sqlite3.connect(tmp_path / "metadata.sqlite3") as conn:
+            remaining = [r[0] for r in conn.execute("SELECT page_key FROM page_bge_keys").fetchall()]
+        assert remaining == ["sop:doc-1:1"]
+
+        s.delete_document("sop", "doc-1")
+        with sqlite3.connect(tmp_path / "metadata.sqlite3") as conn:
+            remaining_after = conn.execute("SELECT page_key FROM page_bge_keys").fetchall()
+        assert remaining_after == []
+        assert s.load_collection_bge_keys("sop") == ([], [])
+    finally:
+        s.close()

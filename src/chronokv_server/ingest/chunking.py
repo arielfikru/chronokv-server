@@ -10,7 +10,6 @@ import os
 from typing import Any
 
 from chronokv import encode_text, sanitize_page_tokens
-from pypdf import PdfReader
 
 _TEXT_EXTENSIONS = frozenset({".txt", ".md"})
 
@@ -35,6 +34,12 @@ def load_pdf(data: bytes) -> str:
     A page without a text layer (scanned image) contributes an empty string.
     A zero-page PDF returns "". Malformed bytes raise pypdf.errors.PdfReadError.
     """
+    try:
+        from pypdf import PdfReader
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "PDF support requires pypdf; install with `pip install 'chronokv-server[pdf]'`"
+        ) from exc
     reader = PdfReader(io.BytesIO(data))
     return "\n\n".join(page.extract_text() or "" for page in reader.pages)
 

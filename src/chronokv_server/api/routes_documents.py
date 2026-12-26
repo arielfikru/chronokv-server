@@ -11,7 +11,6 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
-from pypdf.errors import PdfReadError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
@@ -156,6 +155,14 @@ def build_documents_router(
     return router
 
 
+def _pdf_read_error_types() -> tuple[type[Exception], ...]:
+    try:
+        from pypdf.errors import PdfReadError
+    except ModuleNotFoundError:
+        return ()
+    return (PdfReadError,)
+
+
 def _extract_text(filename: str, data: bytes) -> str:
     suffix = os.path.splitext(filename)[1].lower()
     try:
@@ -163,7 +170,9 @@ def _extract_text(filename: str, data: bytes) -> str:
             return load_pdf(data)
         if suffix in _TEXT_SUFFIXES:
             return load_text(data, filename)
-    except (ValueError, PdfReadError) as exc:
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except (ValueError, *_pdf_read_error_types()) as exc:
         raise HTTPException(status_code=422, detail=f"could not read {filename!r}: {exc}") from exc
     raise HTTPException(
         status_code=415,

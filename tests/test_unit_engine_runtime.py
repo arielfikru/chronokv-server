@@ -131,3 +131,43 @@ def test_bridge_path_uses_fused_apply_and_never_raw_text(env: Any, monkeypatch: 
     monkeypatch.setattr(sys_ckv, "generate_raw_text", _raw)
     engine.query("kb", "What is Entity_3 quota?", top_k=6, max_tokens=4)
     assert calls == {"fused": 1, "raw": 0}
+
+
+def test_retrieval_loads_only_top_k_ckv_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from chronokv_server.store import page_store as page_store_module
+
+    sys_ckv, cfg, _tok = make_mock_system(page_size=64)
+    store1 = PersistentPageStore(data_dir=tmp_path, model_id="mock-qwen3", cfg=cfg, pin_host_memory=False)
+    store1.ensure_collection("kb", "KB")
+    DocumentManager(system=sys_ckv, store=store1, cfg=cfg).ingest_document("kb", "doc-big", "Big", _doc(16, words=60))
+    assert len(store1.list_collection_pages("kb")) >= 10
+    store1.close()
+
+    # Reopen from disk so both _ram and _bge_cache are completely cold.
+    store2 = PersistentPageStore(data_dir=tmp_path, model_id="mock-qwen3", cfg=cfg, pin_host_memory=False)
+    try:
+        store2.evict_ram_cache()
+        counts = {"load_page_record": 0, "read_ckv": 0}
+        orig_load = store2.load_page_record
+        orig_read = page_store_module.read_ckv
+
+        def _counting_load(page_key: str) -> Any:
+            counts["load_page_record"] += 1
+            return orig_load(page_key)
+
+        def _counting_read(path: Path) -> Any:
+            counts["read_ckv"] += 1
+            return orig_read(path)
+
+        monkeypatch.setattr(store2, "load_page_record", _counting_load)
+        monkeypatch.setattr(page_store_module, "read_ckv", _counting_read)
+
+        engine_cfg = EngineConfig(model_id="mock-qwen3", data_dir=str(tmp_path), pin_host_memory=False, mock_mode=True)
+        engine = LiveRAGEngine(system=sys_ckv, store=store2, engine_cfg=engine_cfg, cfg=cfg, sampling_seed=7)
+        res = engine.query("kb", "What is Entity_3 quota?", top_k=5, max_tokens=4)
+
+        assert res.telemetry.pages_available >= 10
+        assert res.telemetry.pages_selected == 5
+        assert counts == {"load_page_record": 5, "read_ckv": 5}
+    finally:
+        store2.close()
